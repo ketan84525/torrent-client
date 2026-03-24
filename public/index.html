@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Torrent Client</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white p-6">
+
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-3xl font-bold mb-4">🚀 Torrent Client</h1>
+
+  <input id="magnet" placeholder="Paste magnet link"
+    class="w-full p-2 rounded bg-gray-800 mb-3" />
+
+  <input type="file" id="file" class="mb-3" />
+
+  <button onclick="startDownload()"
+    class="bg-blue-600 px-4 py-2 rounded">Download</button>
+
+  <!-- Active Torrents -->
+  <h2 class="text-xl mt-6 font-bold">⬇ Active</h2>
+  <div id="list" class="space-y-4 mt-2"></div>
+
+  <!-- History -->
+  <h2 class="text-xl mt-6 font-bold">📜 History</h2>
+  <div id="history" class="space-y-2 mt-2"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+
+// ================= START =================
+function startDownload(){
+  const magnet = document.getElementById('magnet').value;
+  const file = document.getElementById('file').files[0];
+
+  const formData = new FormData();
+  formData.append('magnet', magnet);
+  if(file) formData.append('torrent', file);
+
+  fetch('/download',{method:'POST',body:formData});
+}
+
+// ================= ACTIVE =================
+socket.on('progress', data => {
+  let el = document.getElementById(data.infoHash);
+
+  if(!el){
+    el = document.createElement('div');
+    el.id = data.infoHash;
+    el.className = "p-4 bg-gray-800 rounded";
+    document.getElementById('list').appendChild(el);
+  }
+
+  el.innerHTML = `
+    <h2 class="font-bold text-lg">${data.name}</h2>
+
+    <p>${data.progress}%</p>
+
+    <div class="w-full bg-gray-700 h-2 rounded mb-2">
+      <div class="bg-green-500 h-2 rounded" style="width:${data.progress}%"></div>
+    </div>
+
+    <p>
+      Speed: ${(data.speed / (1024*1024)).toFixed(2)} MB/s |
+      Peers: ${data.peers}
+    </p>
+
+    <p>
+      Downloaded: ${(data.downloaded / (1024*1024)).toFixed(2)} MB /
+      ${(data.total / (1024*1024)).toFixed(2)} MB
+    </p>
+
+    <div class="mt-2">
+      <button onclick="pause('${data.infoHash}')" class="bg-yellow-500 px-2 py-1">Pause</button>
+      <button onclick="resume('${data.infoHash}')" class="bg-green-500 px-2 py-1">Resume</button>
+      <button onclick="play('${data.infoHash}')" class="bg-blue-500 px-2 py-1">Play</button>
+    </div>
+
+    <div class="mt-3">
+      <h3 class="font-bold">Files:</h3>
+      <ul class="text-sm">
+        ${data.files.map(f => `
+          <li>📄 ${f.name} (${(f.length/(1024*1024)).toFixed(2)} MB)</li>
+        `).join('')}
+      </ul>
+    </div>
+
+    <video id="v_${data.infoHash}" controls class="mt-2 w-full"></video>
+  `;
+});
+
+// ================= COMPLETE =================
+socket.on('completed', data => {
+  const el = document.getElementById(data.infoHash);
+
+  if(el){
+    el.style.opacity = 0.3;
+    setTimeout(() => el.remove(), 300);
+  }
+
+  const h = document.createElement('div');
+  h.className = "p-3 bg-gray-700 rounded";
+
+  h.innerHTML = `
+    <h3 class="font-bold">${data.name}</h3>
+    <p>✅ Completed</p>
+  `;
+
+  document.getElementById('history').appendChild(h);
+});
+
+// ================= ACTIONS =================
+function pause(h){
+  fetch(`/pause/${h}`,{method:'POST'});
+}
+
+function resume(h){
+  fetch(`/resume/${h}`,{method:'POST'});
+}
+
+function play(h){
+  document.getElementById(`v_${h}`).src = `/stream/${h}/0`;
+}
+</script>
+
+</body>
+</html>
